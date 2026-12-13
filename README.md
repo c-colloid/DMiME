@@ -44,14 +44,14 @@ Mac 標準 IME のユーザ辞書として登録されます。iCloud 経由で�
 
 ## 他の IME・アプリからの取り込み
 
-IME やアプリが DMiME を取得して取り込めるよう、各リリースに次の 2 つのファイルを置いています。URL は常に最新のリリースを指します。
+IME やアプリが DMiME を取得して取り込めるよう、各リリースに次の 2 つのファイルを置いています。記載の URL から常に最新のバージョンが取得できます。
 
 | ファイル | URL | 中身 |
 |---|---|---|
 | `dmime-manifest.json` | `https://github.com/c-colloid/DMiME/releases/latest/download/dmime-manifest.json` | バージョン・ライセンス・出典と、`DMiME.tsv` の URL・SHA-256 など |
 | `DMiME.tsv` | `https://github.com/c-colloid/DMiME/releases/latest/download/DMiME.tsv` | `読み<TAB>表記<TAB>品詞` (UTF-8、LF)。品詞は Google 日本語入力と同じ名前です。`#` で始まる行は注釈 |
 
-取得したデータは GPL-2.0-only です。取り込む側は利用者にライセンスと出典 (マニフェストの `license`・`attribution`) を示してください。アプリに同梱して配布すると GPL-2.0-only の条件がかかり、GPL-3.0 などとは組み合わせられません。同梱せず、利用者の操作でここから取得する形にしてください。
+取得したデータは GPL-2.0-only です。取り込む側は利用者にライセンスと出典 (マニフェストの `license`・`attribution`) を示してください。アプリに同梱して配布すると GPL-2.0-only の条件がかかり、他のライセンスとは組み合わせられません。同梱せず、利用者の操作でここから取得する形にしてください。
 
 ### 更新への対応
 
