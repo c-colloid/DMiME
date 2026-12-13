@@ -42,6 +42,20 @@ DMiMEは日本医師会総合政策研究機構ORCAの開発するかな漢字�
 
 Mac 標準 IME のユーザ辞書として登録されます。iCloud 経由で他の Apple デバイス (iPhone/iPad) とも自動同期されます。
 
+## 他の IME・アプリからの取り込み
+
+IME やアプリが DMiME を自動で取得して取り込めるよう、各リリースに名前の変わらないアセットを 2 つ置いています。次の URL は常に最新のリリースを指します。
+
+| ファイル | URL | 中身 |
+|---|---|---|
+| `dmime-manifest.json` | `https://github.com/c-colloid/DMiME/releases/latest/download/dmime-manifest.json` | 版・ライセンス・出典と、`DMiME.tsv` の URL・語数・サイズ・SHA-256 |
+| `DMiME.tsv` | `https://github.com/c-colloid/DMiME/releases/latest/download/DMiME.tsv` | `読み<TAB>表記<TAB>品詞` (UTF-8、LF)。`#` で始まる行は注釈 |
+
+- 品詞は Google 日本語入力と同じ名前です (`名詞`・`名詞サ変`・`固有名詞`・`短縮よみ`・`抑制単語`・`サジェストのみ`)。使われている品詞の一覧はマニフェストの `pos_values` にあります。
+- マニフェストの `files[].url` は、同じリリースの `DMiME.tsv` を指します。マニフェストを取得してから TSV を取得し、`sha256` で確かめてください。
+- 取得したデータは **GPL-2.0-only** です。取り込む側は、利用者にライセンスと出典 (マニフェストの `license`・`attribution`) を示してください。
+- このデータをアプリに同梱して配布すると、アプリの配布物に DMiME が含まれることになり、GPL-2.0-only の条件がかかります (GPL-3.0 などとは組み合わせられません)。同梱せず、利用者の操作でここから取得する形にしてください。
+
 ## 開発者向け
 
 辞書データは `src/` 以下の 16 ファイル (50音×清濁別 TSV) がマスタです。配布物は `python3 scripts/build_release.py` で再生成されます。編集ルールは [CONTRIBUTING.md](CONTRIBUTING.md) 参照。
