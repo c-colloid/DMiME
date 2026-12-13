@@ -31,6 +31,13 @@ With --dist the same contents are zipped into versioned release assets:
     dist/DMiME-{version}-msime.zip                     (Microsoft IME 用)
     dist/DMiME-{version} igakujisho for icloud.plist   (Mac ユーザ辞書用)
 
+and, for other IMEs / apps that fetch the dictionary themselves, two
+assets whose names never change between releases (so
+https://github.com/c-colloid/DMiME/releases/latest/download/<name>
+always points at the newest one):
+    dist/DMiME.tsv              読み<TAB>表記<TAB>品詞 (UTF-8, LF)
+    dist/dmime-manifest.json    version / license / sha256 / URL of DMiME.tsv
+
 The MS IME file is UTF-16 LE with BOM + CRLF line endings and has the
 Google-specific POS tag "サジェストのみ" stripped, since MS IME has no
 equivalent concept.
@@ -42,6 +49,9 @@ When --version is omitted under --dist, the version-less names are used
 from __future__ import annotations
 
 import argparse
+import datetime
+import hashlib
+import json
 import sys
 import zipfile
 from pathlib import Path
@@ -55,6 +65,26 @@ SPECIAL_SRC = SRC_DIR / "_special.tsv"
 GOOGLE_OUT = REPO / "GoogleIME" / "DMiME.txt"
 MSIME_OUT = REPO / "WindowsIME" / "DMiME.txt"
 MAC_OUT = REPO / "Mac" / "DMiME igakujisho for icloud.plist"
+
+# 取り込み用アセット (他の IME・アプリが取得して使う)。名前は版をまたいで固定。
+FEED_TSV_NAME = "DMiME.tsv"
+FEED_MANIFEST_NAME = "dmime-manifest.json"
+FEED_SCHEMA_VERSION = 1
+GITHUB_REPO = "c-colloid/DMiME"
+LICENSE_SPDX = "GPL-2.0-only"
+ATTRIBUTION = (
+    "DMiME 医学医療用語変換辞書 (https://github.com/c-colloid/DMiME)。"
+    "日本医師会 ORCA プロジェクトの「かな漢字変換用医療辞書」Ver.0.3 を基に作成。"
+)
+FEED_HEADER = (
+    "# DMiME 医学医療用語変換辞書 — 取り込み用データ\n"
+    "# 形式: 読み<TAB>表記<TAB>品詞 (UTF-8, LF)。# で始まる行は注釈。\n"
+    f"# ライセンス: {LICENSE_SPDX} (GNU General Public License version 2 のみ)\n"
+    f"#   全文: https://github.com/{GITHUB_REPO}/blob/main/LICENSE\n"
+    "# 出典: DMiME (https://github.com/c-colloid/DMiME)。\n"
+    "#   日本医師会 ORCA プロジェクトの「かな漢字変換用医療辞書」Ver.0.3 を基に作成。\n"
+    "# このデータは src/*.tsv から scripts/build_release.py で生成しています。\n"
+)
 
 PLIST_HEADER = (
     '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -203,7 +233,88 @@ def write_mac(rows: list[tuple[str, str, str, str]], path: Path) -> int:
     return written
 
 
-def build_release_assets(dist: Path, version: str | None) -> None:
+def write_feed_tsv(rows: list[tuple[str, str, str, str]], path: Path) -> tuple[int, list[str]]:
+    """Write the fetchable dictionary for other IMEs / apps.
+
+    Same entries as the Google 日本語入力 file (platform ime/both), but
+    with a license/attribution header and without the trailing empty
+    comment column, so it reads as plain 3-column TSV.
+    Returns (entry count, sorted list of POS values used).
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    written = 0
+    pos_values: set[str] = set()
+    with path.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(FEED_HEADER)
+        for yomi, phrase, platform, pos in rows:
+            if platform in ("ime", "both"):
+                f.write(f"{yomi}\t{phrase}\t{pos}\n")
+                written += 1
+                pos_values.add(pos)
+    return written, sorted(pos_values)
+
+
+def write_feed_manifest(path: Path, tsv_path: Path, entries: int,
+                        pos_values: list[str], version: str | None) -> None:
+    """Write dmime-manifest.json describing DMiME.tsv.
+
+    The manifest always points at the TSV of the *same* release (a
+    versioned download URL), so a client that fetched the manifest via
+    releases/latest/download/ never mixes a new manifest with an old TSV.
+    Assets of a published version are never replaced, so (version,
+    sha256) identifies the data. "key" names the columns that are unique
+    across the file; clients diff old/new versions on it.
+    """
+    data = tsv_path.read_bytes()
+    released_at = None
+    changelog_url = f"https://github.com/{GITHUB_REPO}/releases"
+    if version:
+        released_at = (datetime.datetime.now(datetime.timezone.utc)
+                       .replace(microsecond=0).isoformat().replace("+00:00", "Z"))
+        changelog_url = f"https://github.com/{GITHUB_REPO}/releases/tag/v{version}"
+    if version:
+        base = f"https://github.com/{GITHUB_REPO}/releases/download/v{version}"
+        license_url = f"https://github.com/{GITHUB_REPO}/blob/v{version}/LICENSE"
+        source_url = f"https://github.com/{GITHUB_REPO}/tree/v{version}/src"
+    else:
+        base = f"https://github.com/{GITHUB_REPO}/releases/latest/download"
+        license_url = f"https://github.com/{GITHUB_REPO}/blob/main/LICENSE"
+        source_url = f"https://github.com/{GITHUB_REPO}/tree/main/src"
+    manifest = {
+        "schema_version": FEED_SCHEMA_VERSION,
+        "name": "DMiME",
+        "description": "医学医療用語変換辞書",
+        "version": version,
+        "released_at": released_at,
+        "changelog_url": changelog_url,
+        "homepage": f"https://github.com/{GITHUB_REPO}",
+        "license": LICENSE_SPDX,
+        "license_url": license_url,
+        "source_url": source_url,
+        "attribution": ATTRIBUTION,
+        "files": [
+            {
+                "name": FEED_TSV_NAME,
+                "url": f"{base}/{FEED_TSV_NAME}",
+                "format": "tsv",
+                "encoding": "utf-8",
+                "newline": "lf",
+                "comment_prefix": "#",
+                "columns": ["reading", "surface", "pos"],
+                "key": ["reading", "surface"],
+                "pos_values": pos_values,
+                "entries": entries,
+                "bytes": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+            }
+        ],
+    }
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8", newline="\n")
+
+
+def build_release_assets(dist: Path, version: str | None,
+                         rows: list[tuple[str, str, str, str]]) -> None:
     """Zip the already-built living files into versioned release assets."""
     dist.mkdir(parents=True, exist_ok=True)
     suffix = f"-{version}" if version else ""
@@ -224,6 +335,13 @@ def build_release_assets(dist: Path, version: str | None) -> None:
     mac_plist_path.write_bytes(MAC_OUT.read_bytes())
     print(f"wrote {mac_plist_path}")
 
+    feed_tsv = dist / FEED_TSV_NAME
+    entries, pos_values = write_feed_tsv(rows, feed_tsv)
+    print(f"wrote {feed_tsv}: {entries} entries")
+    feed_manifest = dist / FEED_MANIFEST_NAME
+    write_feed_manifest(feed_manifest, feed_tsv, entries, pos_values, version)
+    print(f"wrote {feed_manifest}")
+
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -243,7 +361,7 @@ def main() -> int:
     print(f"wrote {MAC_OUT.relative_to(REPO)}: {n_mac} entries")
 
     if args.dist:
-        build_release_assets(args.dist, args.version)
+        build_release_assets(args.dist, args.version, rows)
 
     return 0
 

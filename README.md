@@ -42,6 +42,28 @@ DMiMEは日本医師会総合政策研究機構ORCAの開発するかな漢字�
 
 Mac 標準 IME のユーザ辞書として登録されます。iCloud 経由で他の Apple デバイス (iPhone/iPad) とも自動同期されます。
 
+## 他の IME・アプリからの取り込み
+
+IME やアプリが DMiME を取得して取り込めるよう、各リリースに次の 2 つのファイルを置いています。URL は常に最新のリリースを指します。
+
+| ファイル | URL | 中身 |
+|---|---|---|
+| `dmime-manifest.json` | `https://github.com/c-colloid/DMiME/releases/latest/download/dmime-manifest.json` | バージョン・ライセンス・出典と、`DMiME.tsv` の URL・SHA-256 など |
+| `DMiME.tsv` | `https://github.com/c-colloid/DMiME/releases/latest/download/DMiME.tsv` | `読み<TAB>表記<TAB>品詞` (UTF-8、LF)。品詞は Google 日本語入力と同じ名前です。`#` で始まる行は注釈 |
+
+取得したデータは GPL-2.0-only です。取り込む側は利用者にライセンスと出典 (マニフェストの `license`・`attribution`) を示してください。アプリに同梱して配布すると GPL-2.0-only の条件がかかり、GPL-3.0 などとは組み合わせられません。同梱せず、利用者の操作でここから取得する形にしてください。
+
+### 更新への対応
+
+公開したバージョンのファイルは差し替えません。`DMiME.tsv` の形式も変えず、変える必要が出たときはマニフェストの `schema_version` を上げます。
+
+取り込む側には次の流れをおすすめします。
+
+1. マニフェストだけを取得し、保存してある `version` と比べます。`schema_version` が知らない値なら更新しません。
+2. バージョンが新しければ `DMiME.tsv` を丸ごと取得し、`sha256` で確かめます。失敗したら前のバージョンを使い続けます。
+3. 前のバージョンと `(読み, 表記)` の組で比べ、消えた語を消し、増えた語を足します。この組はファイル全体で重複しません。
+4. 利用者が DMiME の語を無効にしたり直したりした場合は別に記録し、反映のたびに優先します。利用者自身が登録した語には触れません。
+
 ## 開発者向け
 
 辞書データは `src/` 以下の 16 ファイル (50音×清濁別 TSV) がマスタです。配布物は `python3 scripts/build_release.py` で再生成されます。編集ルールは [CONTRIBUTING.md](CONTRIBUTING.md) 参照。

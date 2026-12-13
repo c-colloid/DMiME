@@ -23,6 +23,17 @@ jobs:
         run: python3 scripts/build_release.py --dist=dist/ --version=${{ steps.version.outputs.version }}
       - name: Validate plist
         run: python3 -c "import plistlib; plistlib.loads(open('dist/DMiME-${{ steps.version.outputs.version }} igakujisho for icloud.plist', 'rb').read())"
+      - name: Validate feed manifest
+        run: |
+          python3 - <<'PY'
+          import hashlib, json
+          m = json.load(open("dist/dmime-manifest.json", encoding="utf-8"))
+          f = m["files"][0]
+          data = open("dist/" + f["name"], "rb").read()
+          assert hashlib.sha256(data).hexdigest() == f["sha256"], "sha256 mismatch"
+          assert len(data) == f["bytes"], "size mismatch"
+          print("manifest OK:", m["version"], f["entries"], "entries")
+          PY
       - name: Attach artifacts to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -34,9 +45,12 @@ jobs:
             - `DMiME-${{ steps.version.outputs.version }}.zip` — Google 日本語入力 (Windows/Mac/Linux)
             - `DMiME-${{ steps.version.outputs.version }}-msime.zip` — Microsoft IME (Windows)
             - `DMiME-${{ steps.version.outputs.version }} igakujisho for icloud.plist` — Mac ユーザ辞書 (iCloud 同期)
+            - `DMiME.tsv` / `dmime-manifest.json` — 他の IME・アプリからの取り込み用 (名前は版をまたいで固定)
 
             インストール手順は [README のインストール法](https://github.com/c-colloid/DMiME#インストール法) を参照してください。
           files: |
             dist/DMiME-${{ steps.version.outputs.version }}.zip
             dist/DMiME-${{ steps.version.outputs.version }}-msime.zip
             dist/DMiME-${{ steps.version.outputs.version }} igakujisho for icloud.plist
+            dist/DMiME.tsv
+            dist/dmime-manifest.json
