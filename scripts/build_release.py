@@ -49,6 +49,7 @@ When --version is omitted under --dist, the version-less names are used
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import sys
@@ -260,8 +261,17 @@ def write_feed_manifest(path: Path, tsv_path: Path, entries: int,
     The manifest always points at the TSV of the *same* release (a
     versioned download URL), so a client that fetched the manifest via
     releases/latest/download/ never mixes a new manifest with an old TSV.
+    Assets of a published version are never replaced, so (version,
+    sha256) identifies the data. "key" names the columns that are unique
+    across the file; clients diff old/new versions on it.
     """
     data = tsv_path.read_bytes()
+    released_at = None
+    changelog_url = f"https://github.com/{GITHUB_REPO}/releases"
+    if version:
+        released_at = (datetime.datetime.now(datetime.timezone.utc)
+                       .replace(microsecond=0).isoformat().replace("+00:00", "Z"))
+        changelog_url = f"https://github.com/{GITHUB_REPO}/releases/tag/v{version}"
     if version:
         base = f"https://github.com/{GITHUB_REPO}/releases/download/v{version}"
         license_url = f"https://github.com/{GITHUB_REPO}/blob/v{version}/LICENSE"
@@ -275,6 +285,8 @@ def write_feed_manifest(path: Path, tsv_path: Path, entries: int,
         "name": "DMiME",
         "description": "医学医療用語変換辞書",
         "version": version,
+        "released_at": released_at,
+        "changelog_url": changelog_url,
         "homepage": f"https://github.com/{GITHUB_REPO}",
         "license": LICENSE_SPDX,
         "license_url": license_url,
@@ -289,6 +301,7 @@ def write_feed_manifest(path: Path, tsv_path: Path, entries: int,
                 "newline": "lf",
                 "comment_prefix": "#",
                 "columns": ["reading", "surface", "pos"],
+                "key": ["reading", "surface"],
                 "pos_values": pos_values,
                 "entries": entries,
                 "bytes": len(data),
